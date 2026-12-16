@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="SCM4293.Tests/SCM4293.Tests.csproj" />
   <Project Path="ServiceA/ServiceA.csproj" />
   <Project Path="ServiceB/ServiceB.csproj" />
 </Solution>

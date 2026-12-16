@@ -119,8 +119,7 @@ var transactions =
     new ConcurrentDictionary<string, RentalTransaction>();
 
 // JWT Login endpoint
-app.MapPost("/api/auth/login", (
-    LoginRequest request) =>
+app.MapPost("/api/auth/login", (LoginRequest request) =>
 {
     // Demo credentials for assignment testing
     if (request.Username != "admin" ||
@@ -180,13 +179,18 @@ app.MapPost("/api/rentals", async (
     if (string.IsNullOrWhiteSpace(request.ResourceId))
         return Results.BadRequest("Resource ID is required.");
 
-    if (request.Quantity <= 0)
-        return Results.BadRequest("Quantity must be greater than zero.");
+    if (!RentalRules.IsValidQuantity(request.Quantity))
+        return Results.BadRequest(
+            "Quantity must be greater than zero.");
 
-    if (request.Days < 1 || request.Days > 4)
-        return Results.BadRequest("Rental days must be between 1 and 4.");
+    if (!RentalRules.IsValidDays(request.Days))
+        return Results.BadRequest(
+            "Rental days must be between 1 and 4.");
 
-    int credits = request.Quantity * request.Days;
+    int credits = RentalRules.CalculateCredits(
+        request.Quantity,
+        request.Days);
+
     string transactionId = Guid.NewGuid().ToString();
 
     try
@@ -255,10 +259,15 @@ app.MapPut("/api/rentals/{id}", async (
     if (!transactions.TryGetValue(id, out var oldTransaction))
         return Results.NotFound();
 
-    if (request.Quantity <= 0 || request.Days < 1 || request.Days > 4)
+    if (!RentalRules.IsValidQuantity(request.Quantity) ||
+        !RentalRules.IsValidDays(request.Days))
+    {
         return Results.BadRequest("Invalid rental data.");
+    }
 
-    int newCredits = request.Quantity * request.Days;
+    int newCredits = RentalRules.CalculateCredits(
+        request.Quantity,
+        request.Days);
 
     try
     {

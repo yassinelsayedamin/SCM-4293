@@ -10,7 +10,7 @@ on:
       - main
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
@@ -27,3 +27,6 @@ jobs:
 
       - name: Build solution
         run: dotnet build SCM-4293.slnx --configuration Release --no-restore
+
+      - name: Run automated tests
+        run: dotnet test SCM-4293.slnx --configuration Release --no-build --no-restore
