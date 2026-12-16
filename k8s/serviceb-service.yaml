@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: serviceb
+  namespace: scm-4293
+spec:
+  selector:
+    app: serviceb
+  ports:
+    - protocol: TCP
+      port: 5099
+      targetPort: 5099
+  type: ClusterIP

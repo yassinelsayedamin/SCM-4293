@@ -1,0 +1,23 @@
+# Build files
+bin/
+obj/
+.vs/
+
+# Visual Studio Code
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# User-specific files
+*.user
+*.suo
+
+# Logs
+*.log

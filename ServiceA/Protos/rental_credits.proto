@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+option csharp_namespace = "ServiceB";
+
+package rentalcredits;
+
+service RentalCredits {
+
+  rpc GetAvailability (AvailabilityRequest)
+      returns (AvailabilityResponse);
+
+  rpc ReserveCredits (ReservationRequest)
+      returns (OperationResponse);
+
+  rpc AdjustReservation (ReservationRequest)
+      returns (OperationResponse);
+
+  rpc ReleaseCredits (ReleaseRequest)
+      returns (OperationResponse);
+}
+
+message AvailabilityRequest {
+  string resource_id = 1;
+}
+
+message AvailabilityResponse {
+  string resource_id = 1;
+  int32 total_capacity = 2;
+  int32 remaining_capacity = 3;
+}
+
+message ReservationRequest {
+  string transaction_id = 1;
+  string resource_id = 2;
+  int32 credits = 3;
+}
+
+message ReleaseRequest {
+  string transaction_id = 1;
+}
+
+message OperationResponse {
+  bool success = 1;
+  string message = 2;
+  int32 remaining_capacity = 3;
+}
