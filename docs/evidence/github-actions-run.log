@@ -1,0 +1,16 @@
+Run: https://github.com/yassinelsayedamin/SCM-4293/actions/runs/50650870488
+Commit: 6feb1681bb6b51a96f985feb11ee8cf803b9be14
+Status: completed
+Conclusion: success
+Job: build-and-test (success)
+  Set up job: success
+  Checkout repository: success
+  Setup .NET: success
+  Restore dependencies: success
+  Build solution: success
+  Run automated tests: success
+  Build ServiceA image: success
+  Build ServiceB image: success
+  Post Setup .NET: success
+  Post Checkout repository: success
+  Complete job: success
