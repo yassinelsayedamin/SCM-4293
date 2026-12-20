@@ -20,7 +20,8 @@ must be captured manually from the running applications and GitHub Actions:
 8. GitHub Actions run showing successful restore, Release build, tests, and
    both Docker image build steps.
 
-The GitHub Actions screenshot remains pending because the local `gh` CLI is
-not installed and the Actions page could not be accessed during this run.
+The final GitHub Actions run was verified through the read-only GitHub API and
+passed all eight steps; its run details are in `github-actions-run.log`. A
+screen capture remains a manual item only if the submission requires one.
 
 Do not include JWTs, passwords, `.env` values, or secret contents in evidence.
