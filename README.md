@@ -57,6 +57,11 @@ set JWT_SECRET=replace-with-a-private-random-development-key
 set SERVICEB_GRPC_URL=http://localhost:5099
 ```
 
+Local `dotnet run` uses the Development environment and reads the demo login
+accounts from `ServiceA/appsettings.Development.json`. The HTML login form
+does not contain a saved password. Production runs do not load these demo
+accounts and require the four `AUTH_*` environment variables listed below.
+
 Start ServiceB in one CMD window and ServiceA in another:
 
 ```cmd
@@ -86,12 +91,15 @@ and Kubernetes smoke checks are recorded in `docs/evidence/`.
 | --- | --- |
 | `JWT_SECRET` | Required signing key, minimum 32 bytes |
 | `SERVICEB_GRPC_URL` | ServiceB address; local default is `http://localhost:5099` |
+| `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD` | Production Admin login credentials |
+| `AUTH_USER_USERNAME` / `AUTH_USER_PASSWORD` | Production User login credentials |
 
 Issuer and audience are `SCM-4293` and `SCM-4293-Clients`. Tokens validate
 signature, issuer, audience, and expiry. Rental create/read routes require a
 valid bearer token. PUT and DELETE require the `Admin` role. Demo-only login
-accounts are `admin` / `admin123` (Admin) and `user` / `user123` (User). They
-are for local assignment demonstration only and must not be used in production.
+Development-only accounts are `admin` / `admin123` (Admin) and
+`user` / `user123` (User), stored in the Development settings file. They are
+for local assignment testing only and must not be used in production.
 
 Login:
 
@@ -185,10 +193,9 @@ Build the versioned images and make them available to the selected cluster
 (for Docker Desktop, build them locally):
 
 ```cmd
-docker build -t scm-4293-servicea:1.0.0 ServiceA
-docker build -t scm-4293-serviceb:1.0.0 ServiceB
+docker build -t scm-4293-servicea:1.0.1 ServiceA
+docker build -t scm-4293-serviceb:1.0.1 ServiceB
 kubectl apply -f k8s/namespace.yaml
-kubectl create secret generic jwt-secret --from-literal=JWT_SECRET=YOUR_PRIVATE_KEY -n scm-4293
 kubectl apply -f k8s/serviceb-deployment.yaml
 kubectl apply -f k8s/serviceb-service.yaml
 kubectl apply -f k8s/servicea-deployment.yaml
@@ -199,10 +206,22 @@ kubectl get pods,services -n scm-4293
 kubectl port-forward service/servicea 5029:5029 -n scm-4293
 ```
 
-Windows CMD can apply the manifests and wait for both rollouts with
-`scripts\deploy-k8s.cmd` after setting `JWT_SECRET` in that CMD window. The
-script creates or updates the Kubernetes Secret from that runtime variable;
-the value is not stored in the repository.
+Windows CMD can create/update the runtime Secret and apply the manifests with
+`scripts\deploy-k8s.cmd`. For an assignment test cluster, set these variables
+in that CMD window first:
+
+```cmd
+set JWT_SECRET=replace-with-a-private-random-key-of-at-least-32-bytes
+set AUTH_ADMIN_USERNAME=admin
+set AUTH_ADMIN_PASSWORD=admin123
+set AUTH_USER_USERNAME=user
+set AUTH_USER_PASSWORD=user123
+call scripts\deploy-k8s.cmd
+```
+
+The listed accounts are for local assignment testing only. Production
+deployments must provide unique credentials through a managed Secret workflow;
+do not use these demo values. Secret values are not stored in repository files.
 
 ServiceA reads its signing key from the Kubernetes Secret and reaches ServiceB
 at `serviceb:5099`. ServiceA has HTTP readiness and liveness probes; ServiceB

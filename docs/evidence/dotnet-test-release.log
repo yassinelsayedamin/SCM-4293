@@ -1,7 +1,7 @@
   Determining projects to restore...
   All projects are up-to-date for restore.
-  ServiceA -> C:\Users\HP\source\repos\SCM-4293\ServiceA\bin\Release\net11.0\ServiceA.dll
   ServiceB -> C:\Users\HP\source\repos\SCM-4293\ServiceB\bin\Release\net11.0\ServiceB.dll
+  ServiceA -> C:\Users\HP\source\repos\SCM-4293\ServiceA\bin\Release\net11.0\ServiceA.dll
   SCM4293.Tests -> C:\Users\HP\source\repos\SCM-4293\SCM4293.Tests\bin\Release\net11.0\SCM4293.Tests.dll
 Test run for C:\Users\HP\source\repos\SCM-4293\SCM4293.Tests\bin\Release\net11.0\SCM4293.Tests.dll (.NETCoreApp,Version=v11.0)
 A total of 1 test files matched the specified pattern.

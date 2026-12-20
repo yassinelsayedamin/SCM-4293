@@ -61,7 +61,11 @@ public sealed class LiveServicesFixture : IAsyncLifetime
         {
             ["JWT_SECRET"] = JwtSecret,
             ["SERVICEB_GRPC_URL"] = serviceBUrl,
-            ["ASPNETCORE_ENVIRONMENT"] = "Development"
+            ["ASPNETCORE_ENVIRONMENT"] = "Development",
+            ["AUTH_ADMIN_USERNAME"] = "admin",
+            ["AUTH_ADMIN_PASSWORD"] = "admin123",
+            ["AUTH_USER_USERNAME"] = "user",
+            ["AUTH_USER_PASSWORD"] = "user123"
         });
         _serviceAOutput = _serviceA.StandardOutput.ReadToEndAsync();
         _serviceAError = _serviceA.StandardError.ReadToEndAsync();
@@ -279,6 +283,9 @@ public class ServiceIntegrationTests(LiveServicesFixture services)
     {
         using var client = CreateClient();
         var rentalsUrl = services.BaseUrl + "/api/rentals";
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(services.BaseUrl + "/api/auth/login",
+                new { username = "admin", password = "not-the-demo-password" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.GetAsync(rentalsUrl)).StatusCode);
 

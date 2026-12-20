@@ -4,6 +4,10 @@ The folder contains genuine .NET build/test logs, Compose validation and
 container smoke output, and Kubernetes rollout and smoke output. Screenshots
 must be captured manually from the running applications and GitHub Actions:
 
+The Compose and Kubernetes success logs are from image version `1.0.0`. The
+security update targets `1.0.1`; Docker Desktop stopped during that build, so
+rebuild/redeploy and recapture those checks after Docker Desktop is available.
+
 1. Release build and test output showing zero build errors and test totals.
 2. REST login and rental create/read/update/delete, with tokens and passwords
    hidden from the screenshot.

@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: servicea
-          image: scm-4293-servicea:1.0.0
+          image: scm-4293-servicea:1.0.1
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -42,3 +42,23 @@ spec:
                 secretKeyRef:
                   name: jwt-secret
                   key: JWT_SECRET
+            - name: AUTH_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: jwt-secret
+                  key: AUTH_ADMIN_USERNAME
+            - name: AUTH_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: jwt-secret
+                  key: AUTH_ADMIN_PASSWORD
+            - name: AUTH_USER_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: jwt-secret
+                  key: AUTH_USER_USERNAME
+            - name: AUTH_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: jwt-secret
+                  key: AUTH_USER_PASSWORD

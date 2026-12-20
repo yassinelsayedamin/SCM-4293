@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.WebSockets;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -31,6 +32,15 @@ if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
 
 var signingKey = new SymmetricSecurityKey(
     Encoding.UTF8.GetBytes(jwtKey));
+
+var adminUsername = builder.Configuration["AUTH_ADMIN_USERNAME"]
+    ?? builder.Configuration["DemoAuth:Admin:Username"];
+var adminPassword = builder.Configuration["AUTH_ADMIN_PASSWORD"]
+    ?? builder.Configuration["DemoAuth:Admin:Password"];
+var userUsername = builder.Configuration["AUTH_USER_USERNAME"]
+    ?? builder.Configuration["DemoAuth:User:Username"];
+var userPassword = builder.Configuration["AUTH_USER_PASSWORD"]
+    ?? builder.Configuration["DemoAuth:User:Password"];
 
 builder.Services.AddAuthentication(
     JwtBearerDefaults.AuthenticationScheme)
@@ -293,13 +303,13 @@ app.MapPost("/api/auth/login", (LoginRequest request) =>
 {
     string role;
 
-    if (request.Username == "admin" &&
-        request.Password == "admin123")
+    if (MatchesCredentials(
+        request.Username, request.Password, adminUsername, adminPassword))
     {
         role = "Admin";
     }
-    else if (request.Username == "user" &&
-             request.Password == "user123")
+    else if (MatchesCredentials(
+        request.Username, request.Password, userUsername, userPassword))
     {
         role = "User";
     }
@@ -537,6 +547,24 @@ app.MapDelete("/api/rentals/{id}", async (
         SoapSerializer.XmlSerializer);
 
 app.Run();
+
+static bool MatchesCredentials(
+    string? username,
+    string? password,
+    string? expectedUsername,
+    string? expectedPassword)
+{
+    if (username is null || password is null ||
+        expectedUsername is null || expectedPassword is null ||
+        !string.Equals(username, expectedUsername, StringComparison.Ordinal))
+    {
+        return false;
+    }
+
+    return CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(password),
+        Encoding.UTF8.GetBytes(expectedPassword));
+}
 
 record LoginRequest(string Username, string Password);
 
