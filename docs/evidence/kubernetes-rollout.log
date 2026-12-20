@@ -1,0 +1,19 @@
+deployment "serviceb" successfully rolled out
+deployment "servicea" successfully rolled out
+NAME                            READY   STATUS    RESTARTS   AGE     IP           NODE                    NOMINATED NODE   READINESS GATES
+pod/servicea-d854c96f8-qbfw2    1/1     Running   0          4m21s   10.244.0.8   desktop-control-plane   <none>           <none>
+pod/serviceb-556fcc799b-r66ht   1/1     Running   0          4m23s   10.244.0.7   desktop-control-plane   <none>           <none>
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                    SELECTOR
+deployment.apps/servicea   1/1     1            1           4d    servicea     scm-4293-servicea:1.0.0   app=servicea
+deployment.apps/serviceb   1/1     1            1           4d    serviceb     scm-4293-serviceb:1.0.0   app=serviceb
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE   SELECTOR
+service/servicea   NodePort    10.96.160.188   <none>        5029:30167/TCP   4d    app=servicea
+service/serviceb   ClusterIP   10.96.199.173   <none>        5099/TCP         4d    app=serviceb
+NAME                  DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                     SELECTOR
+servicea-549f554c8b   0         0         0       4d      servicea     scm-4293-servicea:latest   app=servicea,pod-template-hash=549f554c8b
+servicea-5fdc6c9499   0         0         0       4d      servicea     scm-4293-servicea:latest   app=servicea,pod-template-hash=5fdc6c9499
+servicea-d854c96f8    1         1         1       6m36s   servicea     scm-4293-servicea:1.0.0    app=servicea,pod-template-hash=d854c96f8
+serviceb-556fcc799b   1         1         1       6m38s   serviceb     scm-4293-serviceb:1.0.0    app=serviceb,pod-template-hash=556fcc799b
+serviceb-64bbbbb547   0         0         0       4d      serviceb     scm-4293-serviceb:latest   app=serviceb,pod-template-hash=64bbbbb547

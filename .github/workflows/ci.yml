@@ -2,6 +2,7 @@
 name: SCM-4293 CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main

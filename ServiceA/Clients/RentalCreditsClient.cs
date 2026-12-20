@@ -4,7 +4,15 @@ using ServiceB;
 
 namespace ServiceA.Clients;
 
-public class RentalCreditsClient
+public interface IRentalCreditsClient
+{
+    Task<AvailabilityResponse> GetAvailabilityAsync(string resourceId);
+    Task<OperationResponse> ReserveCreditsAsync(string transactionId, string resourceId, int credits);
+    Task<OperationResponse> AdjustReservationAsync(string transactionId, string resourceId, int credits);
+    Task<OperationResponse> ReleaseCreditsAsync(string transactionId);
+}
+
+public class RentalCreditsClient : IRentalCreditsClient
 {
     private readonly RentalCredits.RentalCreditsClient _client;
 

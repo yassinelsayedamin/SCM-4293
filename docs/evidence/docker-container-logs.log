@@ -1,0 +1,35 @@
+scm4293-serviceb  | warn: Microsoft.AspNetCore.Hosting.Diagnostics[15]
+scm4293-serviceb  |       Overriding HTTP_PORTS '8080' and HTTPS_PORTS ''. Binding to values defined by URLS instead 'http://+:5099'.
+scm4293-serviceb  | info: Microsoft.Hosting.Lifetime[14]
+scm4293-serviceb  |       Now listening on: http://[::]:5099
+scm4293-serviceb  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-serviceb  |       Application started. Press Ctrl+C to shut down.
+scm4293-serviceb  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-serviceb  |       Hosting environment: Production
+scm4293-serviceb  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-serviceb  |       Content root path: /app
+scm4293-servicea  | warn: Microsoft.AspNetCore.DataProtection.Repositories.FileSystemXmlRepository[60]
+scm4293-servicea  |       Storing keys in a directory '/root/.aspnet/DataProtection-Keys' that may not be persisted outside of the container. Protected data will be unavailable when container is destroyed. For more information go to https://aka.ms/aspnet/dataprotectionwarning
+scm4293-servicea  | warn: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[35]
+scm4293-servicea  |       No XML encryptor configured. Key {a07e002f-0e95-4cc1-882b-6d1bedb3d88b} may be persisted to storage in unencrypted form.
+scm4293-servicea  | warn: Microsoft.AspNetCore.Hosting.Diagnostics[15]
+scm4293-servicea  |       Overriding HTTP_PORTS '8080' and HTTPS_PORTS ''. Binding to values defined by URLS instead 'http://+:8080'.
+scm4293-servicea  | info: Microsoft.Hosting.Lifetime[14]
+scm4293-servicea  |       Now listening on: http://[::]:8080
+scm4293-servicea  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-servicea  |       Application started. Press Ctrl+C to shut down.
+scm4293-servicea  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-servicea  |       Hosting environment: Production
+scm4293-servicea  | info: Microsoft.Hosting.Lifetime[0]
+scm4293-servicea  |       Content root path: /app
+scm4293-servicea  | info: SoapCore.SoapEndpointMiddleware[0]
+scm4293-servicea  |       Request for operation IAvailabilitySoapService.GetAvailability received
+scm4293-servicea  | info: SoapCore.SoapEndpointMiddleware[0]
+scm4293-servicea  |       Request for operation IAvailabilitySoapService.GetAvailability received
+scm4293-servicea  | fail: SoapCore.SoapEndpointMiddleware[0]
+scm4293-servicea  |       An error occurred processing the message
+scm4293-servicea  |       System.ServiceModel.FaultException: Invalid resource ID.
+scm4293-servicea  |          at ServiceA.Soap.AvailabilitySoapService.GetAvailability(String resourceId) in /src/Soap/AvailabilitySoapService.cs:line 36
+scm4293-servicea  |          at SoapCore.DefaultOperationInvoker.InvokeAsync(MethodInfo methodInfo, Object serviceInstance, Object[] arguments) in /_/src/SoapCore/DefaultOperationInvoker.cs:line 20
+scm4293-servicea  |          at SoapCore.SoapEndpointMiddleware`1.ProcessMessage(Message requestMessage, SoapMessageEncoder messageEncoder, IAsyncMessageFilter[] asyncMessageFilters, HttpContext httpContext, IServiceProvider serviceProvider, List`1 correlationObjects2) in /_/src/SoapCore/SoapEndpointMiddleware.cs:line 500
+scm4293-servicea  |          at SoapCore.SoapEndpointMiddleware`1.ProcessOperation(HttpContext httpContext, IServiceProvider serviceProvider) in /_/src/SoapCore/SoapEndpointMiddleware.cs:line 312

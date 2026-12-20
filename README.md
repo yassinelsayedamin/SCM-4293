@@ -36,6 +36,20 @@ difference from the previous reservation.
 - kubectl and a Kubernetes context for cluster work
 - Python 3.10+ and `websockets` for the interactive WebSocket client
 
+Key dependency versions are pinned in the project files:
+
+| Dependency | Version |
+| --- | ---: |
+| .NET SDK / ASP.NET Core | 11.0 |
+| JWT bearer and OpenAPI packages | 11.0.1 |
+| gRPC ASP.NET Core | 2.64.0 |
+| gRPC .NET client | 2.85.0 |
+| Google.Protobuf | 3.37.0 |
+| Grpc.Tools | 2.86.0 |
+| SoapCore | 1.2.1.18 |
+| System.ServiceModel.Primitives | 10.1.0 |
+| xUnit | 2.9.3 |
+
 Set a private development key in Windows CMD (use at least 32 bytes):
 
 ```cmd
@@ -58,11 +72,11 @@ dotnet build SCM-4293.slnx --configuration Release
 dotnet test SCM-4293.slnx --configuration Release
 ```
 
-The test project contains 19 xUnit cases covering credit calculations,
+The test project contains 22 xUnit cases covering credit calculations,
 quantity/duration validation, gRPC reservation, adjustment, insufficient
-capacity, and duplicate release behavior. These tests instantiate isolated
-ServiceB state. Live REST, SOAP, and WebSocket checks are also performed during
-local verification; Docker and Kubernetes checks require those runtimes.
+capacity, duplicate release, SOAP response mapping, and SOAP fault behavior.
+These tests instantiate isolated ServiceB state. REST, SOAP, and WebSocket
+flows were also exercised against local, Compose, and Kubernetes deployments.
 
 ## Configuration and authentication
 
@@ -158,8 +172,10 @@ docker compose logs servicea serviceb
 ```
 
 ServiceA is published on port 5029 and ServiceB on 5099. Compose configures
-ServiceA to use `http://serviceb:5099`. Stop this project with
-`docker compose down`; this project does not define persistent volumes.
+ServiceA to use `http://serviceb:5099` and waits for ServiceB’s TCP health
+check before starting ServiceA. Both containers have TCP health checks. Stop
+this project with `docker compose down`; this project does not define persistent
+volumes.
 
 ## Kubernetes
 
@@ -181,6 +197,11 @@ kubectl get pods,services -n scm-4293
 kubectl port-forward service/servicea 5029:5029 -n scm-4293
 ```
 
+Windows CMD can apply the manifests and wait for both rollouts with
+`scripts\deploy-k8s.cmd` after setting `JWT_SECRET` in that CMD window. The
+script creates or updates the Kubernetes Secret from that runtime variable;
+the value is not stored in the repository.
+
 ServiceA reads its signing key from the Kubernetes Secret and reaches ServiceB
 at `serviceb:5099`. ServiceA has HTTP readiness and liveness probes; ServiceB
 has TCP probes. To demonstrate pod replacement, run
@@ -190,7 +211,8 @@ workloads; remove only these deployments/services if needed.
 
 ## CI/CD
 
-`.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`.
+`.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`,
+and can also be started manually from GitHub Actions.
 It restores, builds Release, runs tests, then builds both Docker images tagged
 with the commit SHA. It does not publish images or deploy to Kubernetes because
 no registry/deployment credentials are configured.
@@ -212,5 +234,9 @@ The solution is `SCM-4293.slnx`; source is in `ServiceA`, `ServiceB`, and
 External dependencies are declared in the project files. Protocol definitions
 are maintained locally in `ServiceA/Protos/rental_credits.proto` and
 `ServiceB/Protos/rental_credits.proto`.
+
+Repository: [github.com/yassinelsayedamin/SCM-4293](https://github.com/yassinelsayedamin/SCM-4293).
+Dependencies are restored from NuGet; no external application source files
+were copied into this project.
 
 Submission evidence checklist: [`docs/evidence/CHECKLIST.md`](docs/evidence/CHECKLIST.md).

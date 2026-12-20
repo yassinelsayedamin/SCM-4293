@@ -10,6 +10,12 @@ services:
       - "5099:5099"
     environment:
       ASPNETCORE_URLS: http://+:5099
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":</dev/tcp/127.0.0.1/5099"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   servicea:
     image: scm-4293-servicea:1.0.0
@@ -24,4 +30,11 @@ services:
       SERVICEB_GRPC_URL: http://serviceb:5099
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment or .env file}
     depends_on:
-      - serviceb
+      serviceb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":</dev/tcp/127.0.0.1/8080"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

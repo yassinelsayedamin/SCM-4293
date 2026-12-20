@@ -1,8 +1,8 @@
 # Submission evidence checklist
 
-No screenshots or deployment logs are included because the container daemon
-and Kubernetes configuration were not available during this verification.
-Capture these screenshots manually after running those environments:
+The folder contains genuine .NET build/test logs, Compose validation and
+container smoke output, and Kubernetes rollout and smoke output. Screenshots
+must be captured manually from the running applications and GitHub Actions:
 
 1. Release build and test output showing zero build errors and test totals.
 2. REST login and rental create/read/update/delete, with tokens and passwords
@@ -15,9 +15,12 @@ Capture these screenshots manually after running those environments:
    event; show separate R1/R2 clients to demonstrate resource filtering.
 6. Docker Compose containers healthy and the REST, SOAP, and WebSocket checks
    against the containerized service.
-7. Kubernetes pods Ready, ServiceA availability through ServiceB, and a
-   completed rollout restart with the replacement pod Ready.
+7. Kubernetes Pods Ready, ServiceA availability through ServiceB, and the
+   completed versioned image rollout with replacement Pods Ready.
 8. GitHub Actions run showing successful restore, Release build, tests, and
    both Docker image build steps.
+
+The GitHub Actions screenshot remains pending because the local `gh` CLI is
+not installed and the Actions page could not be accessed during this run.
 
 Do not include JWTs, passwords, `.env` values, or secret contents in evidence.

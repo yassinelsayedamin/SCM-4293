@@ -21,9 +21,9 @@ public class AvailabilitySoapResponse
 
 public class AvailabilitySoapService : IAvailabilitySoapService
 {
-    private readonly RentalCreditsClient _client;
+    private readonly IRentalCreditsClient _client;
 
-    public AvailabilitySoapService(RentalCreditsClient client)
+    public AvailabilitySoapService(IRentalCreditsClient client)
     {
         _client = client;
     }

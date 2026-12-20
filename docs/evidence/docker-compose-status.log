@@ -1,0 +1,3 @@
+NAME               IMAGE                                                                     COMMAND                 SERVICE    CREATED         STATUS                   PORTS
+scm4293-servicea   sha256:672f1fddfdf2d4f6c0fc9d8985d47c732f4a29fc972e93f1982b4e3bd354e1d1   "dotnet ServiceA.dll"   servicea   3 minutes ago   Up 3 minutes (healthy)   0.0.0.0:5029->8080/tcp, [::]:5029->8080/tcp
+scm4293-serviceb   sha256:7d16d06e819627640e6cde8f283e6f02f33f0299959943a14759bf07c71a9254   "dotnet ServiceB.dll"   serviceb   3 minutes ago   Up 3 minutes (healthy)   0.0.0.0:5099->5099/tcp, [::]:5099->5099/tcp

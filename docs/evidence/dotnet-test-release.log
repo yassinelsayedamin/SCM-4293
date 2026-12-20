@@ -6,4 +6,4 @@
 Test run for C:\Users\HP\source\repos\SCM-4293\SCM4293.Tests\bin\Release\net11.0\SCM4293.Tests.dll (.NETCoreApp,Version=v11.0)
 A total of 1 test files matched the specified pattern.
 
-Passed!  - Failed:     0, Passed:    19, Skipped:     0, Total:    19, Duration: 200 ms - SCM4293.Tests.dll (net11.0)
+Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 165 ms - SCM4293.Tests.dll (net11.0)

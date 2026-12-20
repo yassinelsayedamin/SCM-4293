@@ -1,0 +1,4 @@
+health=Healthy; grpcR1=4313; REST=created(1),updated(2),deleted; SOAP=success(200),fault(500,True),WSDL(200); WS=ack(True),events(RentalCreated,RentalUpdated,RentalDeleted)
+NAME               IMAGE                     COMMAND                 SERVICE    CREATED              STATUS                        PORTS
+scm4293-servicea   scm-4293-servicea:1.0.0   "dotnet ServiceA.dll"   servicea   About a minute ago   Up About a minute (healthy)   0.0.0.0:5029->8080/tcp, [::]:5029->8080/tcp
+scm4293-serviceb   scm-4293-serviceb:1.0.0   "dotnet ServiceB.dll"   serviceb   About a minute ago   Up About a minute (healthy)   0.0.0.0:5099->5099/tcp, [::]:5099->5099/tcp

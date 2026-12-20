@@ -79,6 +79,8 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddSingleton<RentalCreditsClient>();
+builder.Services.AddSingleton<IRentalCreditsClient>(services =>
+    services.GetRequiredService<RentalCreditsClient>());
 builder.Services.AddSingleton<NotificationService>();
 
 builder.Services.AddSoapCore();

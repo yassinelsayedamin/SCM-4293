@@ -1,0 +1,1 @@
+Kubernetes smoke: health=Healthy; ServiceB gRPC availability=4318; REST create=4,read=4,update=6,delete=success; WSDL=200
