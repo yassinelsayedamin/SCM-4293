@@ -1,317 +1,216 @@
-# SCM-4293 – Equipment Rental Microservices
+# SCM-4293 Equipment Rental and Rental Credits
 
-## 1. Project Overview
+Assignment 4293 implements an equipment rental API with capacity reservations.
+The project targets .NET 11 and uses ASP.NET Core Minimal APIs, gRPC, SoapCore,
+WebSockets, JWT, Docker Compose, Kubernetes, GitHub Actions, and xUnit.
 
-This project implements an Equipment Rental Management System using a microservices architecture.
-
-The system consists of two independent services:
-
-- **ServiceA:** Manages rental transactions and provides REST, SOAP, and WebSocket APIs.
-- **ServiceB:** Manages rental credit capacity and exposes gRPC operations.
-
-ServiceA communicates with ServiceB through gRPC to reserve, adjust, release, and retrieve rental credits.
-
-## 2. Technologies Used
-
-- C# and .NET 11
-- ASP.NET Core Minimal APIs
-- gRPC
-- SOAP using SoapCore
-- WebSocket
-- JWT Authentication
-- Docker and Docker Compose
-- Kubernetes
-- GitHub Actions
-
-## 3. System Architecture
+## Architecture
 
 ```text
-                 Client
-                   |
-                   v
-          +------------------+
-          |     ServiceA     |
-          |                  |
-          | REST API         |
-          | SOAP API         |
-          | WebSocket        |
-          | JWT Authentication|
-          +------------------+
-                   |
-                   | gRPC
-                   v
-          +------------------+
-          |     ServiceB     |
-          |                  |
-          | Rental Credits   |
-          | Capacity Manager |
-          +------------------+
+Client -- REST / SOAP / WebSocket --> ServiceA (port 5029)
+                                         |
+                                         +-- gRPC --> ServiceB (port 5099)
 ```
 
-## 4. Rental Credit Calculation
+ServiceA handles authentication, rental transactions, SOAP availability, and
+resource-filtered WebSocket notifications. ServiceB owns capacity and active
+reservations. ServiceB serializes reservation operations with a lock.
 
-Rental credits are calculated using:
+Initial capacity:
 
-**Credits = Quantity × Rental Days**
-
-Rules:
-- Quantity must be greater than zero.
-- Rental duration must be between 1 and 4 days.
-- A rental cannot be created if sufficient credits are unavailable.
-
-Initial resource capacities:
-
-| Resource ID | Total Capacity |
-|---|---:|
+| Resource | Capacity |
+| --- | ---: |
 | 4293-R1 | 4313 |
 | 4293-R2 | 4318 |
 | 4293-R3 | 4323 |
 
-## 5. ServiceA – REST API
+Credits equal `quantity * days`. Quantity must be positive, duration must be
+1–4 days, and insufficient capacity rejects a reservation. Release of an
+unknown or already released reservation fails. Adjustments apply only the
+difference from the previous reservation.
 
-Base URL:
+## Prerequisites and local setup
 
-`http://localhost:5029`
+- .NET SDK 11.0
+- Docker Desktop for container work
+- kubectl and a Kubernetes context for cluster work
+- Python 3.10+ and `websockets` for the interactive WebSocket client
 
-### Authentication
+Set a private development key in Windows CMD (use at least 32 bytes):
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/login` | Generate a JWT token |
+```cmd
+set JWT_SECRET=replace-with-a-private-random-development-key
+set SERVICEB_GRPC_URL=http://localhost:5099
+```
 
-Demo credentials:
+Start ServiceB in one CMD window and ServiceA in another:
 
-- Username: `admin`
-- Password: `admin123`
+```cmd
+dotnet run --project ServiceB --urls http://localhost:5099
+dotnet run --project ServiceA --urls http://localhost:5029
+```
 
-Protected rental endpoints require:
+Restore, build, and run tests:
 
-`Authorization: Bearer YOUR_JWT_TOKEN`
+```cmd
+dotnet restore SCM-4293.slnx
+dotnet build SCM-4293.slnx --configuration Release
+dotnet test SCM-4293.slnx --configuration Release
+```
 
-### Rental Operations
+The test project contains 19 xUnit cases covering credit calculations,
+quantity/duration validation, gRPC reservation, adjustment, insufficient
+capacity, and duplicate release behavior. These tests instantiate isolated
+ServiceB state. Live REST, SOAP, and WebSocket checks are also performed during
+local verification; Docker and Kubernetes checks require those runtimes.
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/rentals` | Retrieve all rentals |
-| GET | `/api/rentals/{id}` | Retrieve a rental by ID |
-| POST | `/api/rentals` | Create a rental |
-| PUT | `/api/rentals/{id}` | Update a rental |
-| DELETE | `/api/rentals/{id}` | Delete a rental |
+## Configuration and authentication
 
-### Create Rental Example
+| Variable | Purpose |
+| --- | --- |
+| `JWT_SECRET` | Required signing key, minimum 32 bytes |
+| `SERVICEB_GRPC_URL` | ServiceB address; local default is `http://localhost:5099` |
 
-Request:
+Issuer and audience are `SCM-4293` and `SCM-4293-Clients`. Tokens validate
+signature, issuer, audience, and expiry. Rental create/read routes require a
+valid bearer token. PUT and DELETE require the `Admin` role. Demo-only login
+accounts are `admin` / `admin123` (Admin) and `user` / `user123` (User). They
+are for local assignment demonstration only and must not be used in production.
+
+Login:
+
+```cmd
+curl -X POST http://localhost:5029/api/auth/login -H "Content-Type: application/json" -d "{\"username\":\"user\",\"password\":\"user123\"}"
+```
+
+Use the returned token as `Authorization: Bearer TOKEN`. A valid User token is
+expected to receive HTTP 403 on PUT and DELETE; missing or invalid tokens
+receive HTTP 401 on protected routes.
+
+## REST API
+
+| Method | Path | Access | Result |
+| --- | --- | --- | --- |
+| POST | `/api/auth/login` | Public | JWT or 401 |
+| GET | `/api/rentals` | Authenticated | All in-memory rentals |
+| GET | `/api/rentals/{id}` | Authenticated | Rental or 404 |
+| POST | `/api/rentals` | Authenticated | Create, 201; invalid input 400; rejected capacity 409 |
+| PUT | `/api/rentals/{id}` | Admin | Adjust, 200; invalid input 400; missing 404 |
+| DELETE | `/api/rentals/{id}` | Admin | Release and delete, 200; missing 404 |
+| GET | `/test-availability/{resourceId}` | Authenticated diagnostic | ServiceB availability |
+| GET | `/health` | Public health check | Healthy status |
+
+Create body:
 
 ```json
-{
-  "resourceId": "4293-R1",
-  "quantity": 2,
-  "days": 3
-}
+{"resourceId":"4293-R1","quantity":2,"days":3}
 ```
 
-Expected credits:
+This reserves 6 credits. OpenAPI JSON is available at `/openapi/v1.json` in
+Development.
 
-`2 × 3 = 6`
+## gRPC API
 
-## 6. ServiceB – gRPC API
+ServiceB exposes `GetAvailability`, `ReserveCredits`, `AdjustReservation`, and
+`ReleaseCredits` from `ServiceB/Protos/rental_credits.proto`. The local gRPC
+endpoint is `http://localhost:5099`; Compose and Kubernetes use the DNS name
+`serviceb:5099`.
 
-ServiceB runs on:
+## SOAP availability
 
-`http://localhost:5099`
+ServiceA exposes read-only `GetAvailability` at
+`http://localhost:5029/AvailabilityService.asmx`. WSDL is at
+`http://localhost:5029/AvailabilityService.asmx?wsdl`. Availability is fetched
+from ServiceB over gRPC.
 
-The gRPC service provides the following operations:
+## WebSocket notifications
 
-| RPC Method | Description |
-|---|---|
-| GetAvailability | Retrieve resource capacity |
-| ReserveCredits | Reserve rental credits |
-| AdjustReservation | Adjust an existing reservation |
-| ReleaseCredits | Release reserved credits |
+Connect to `ws://localhost:5029/ws?access_token=JWT`. The client must send a
+subscription message before receiving events:
 
-ServiceB validates available capacity and prevents invalid reservation operations.
-
-## 7. SOAP API
-
-SOAP endpoint:
-
-`http://localhost:5029/AvailabilityService.asmx`
-
-WSDL:
-
-`http://localhost:5029/AvailabilityService.asmx?wsdl`
-
-The SOAP service provides a read-only availability operation:
-
-`GetAvailability`
-
-It retrieves resource availability through ServiceB using gRPC.
-
-## 8. WebSocket Notifications
-
-WebSocket endpoint:
-
-`ws://localhost:5029/ws`
-
-Clients can subscribe to rental notifications.
-
-Supported events:
-
-- `RentalCreated`
-- `RentalUpdated`
-- `RentalDeleted`
-
-Notifications are broadcast after successful rental operations.
-
-## 9. Running with Docker Compose
-
-Make sure Docker Desktop is running.
-
-Create a `.env` file in the project root containing:
-
-```env
-JWT_SECRET=YOUR_PRIVATE_SECRET_KEY
+```json
+{"action":"subscribe","resourceId":"4293-R1"}
 ```
 
-Do not upload this file to GitHub.
+The server replies with a `subscribed` acknowledgement. Invalid JSON, unknown
+resources, or an unavailable ServiceB return an error message. A connection
+can change its subscription by sending another subscribe message. Successful
+create, update, and delete operations produce `RentalCreated`, `RentalUpdated`,
+and `RentalDeleted` events with `transactionId`, `resourceId`, `eventType`, and
+`remainingCapacity`. Events are filtered by resource.
 
-Build and start the services:
+Interactive client (token is prompted at runtime, not stored in the file):
 
 ```cmd
-docker compose up --build
+py -m pip install websockets
+py test_websocket.py
 ```
 
-ServiceA:
+## Docker Compose
 
-`http://localhost:5029`
-
-ServiceB:
-
-`http://localhost:5099`
-
-To stop the containers:
+Create an untracked `.env` file with a private value for `JWT_SECRET`, then:
 
 ```cmd
-docker compose down
+docker compose build
+docker compose up -d
+docker compose ps
+docker compose logs servicea serviceb
 ```
 
-## 10. Kubernetes Deployment
+ServiceA is published on port 5029 and ServiceB on 5099. Compose configures
+ServiceA to use `http://serviceb:5099`. Stop this project with
+`docker compose down`; this project does not define persistent volumes.
 
-The Kubernetes manifests are located in the `k8s` directory.
+## Kubernetes
 
-Create the namespace:
+Build the versioned images and make them available to the selected cluster
+(for Docker Desktop, build them locally):
 
 ```cmd
+docker build -t scm-4293-servicea:1.0.0 ServiceA
+docker build -t scm-4293-serviceb:1.0.0 ServiceB
 kubectl apply -f k8s/namespace.yaml
-```
-
-Create the JWT Secret:
-
-```cmd
-kubectl create secret generic jwt-secret --from-literal=JWT_SECRET=YOUR_PRIVATE_SECRET_KEY -n scm-4293
-```
-
-Deploy ServiceB:
-
-```cmd
+kubectl create secret generic jwt-secret --from-literal=JWT_SECRET=YOUR_PRIVATE_KEY -n scm-4293
 kubectl apply -f k8s/serviceb-deployment.yaml
 kubectl apply -f k8s/serviceb-service.yaml
-```
-
-Deploy ServiceA:
-
-```cmd
 kubectl apply -f k8s/servicea-deployment.yaml
 kubectl apply -f k8s/servicea-service.yaml
-```
-
-Check the deployments:
-
-```cmd
-kubectl get deployments -n scm-4293
-kubectl get pods -n scm-4293
-kubectl get services -n scm-4293
-```
-
-Access ServiceA locally using port forwarding:
-
-```cmd
+kubectl rollout status deployment/serviceb -n scm-4293
+kubectl rollout status deployment/servicea -n scm-4293
+kubectl get pods,services -n scm-4293
 kubectl port-forward service/servicea 5029:5029 -n scm-4293
 ```
 
-Keep the port-forward terminal running while accessing the service.
+ServiceA reads its signing key from the Kubernetes Secret and reaches ServiceB
+at `serviceb:5099`. ServiceA has HTTP readiness and liveness probes; ServiceB
+has TCP probes. To demonstrate pod replacement, run
+`kubectl rollout restart deployment/servicea -n scm-4293`, then check rollout
+status and Ready pods. Do not delete the namespace to clean up unrelated
+workloads; remove only these deployments/services if needed.
 
-## 11. CI/CD Pipeline
+## CI/CD
 
-GitHub Actions is configured to run automatically on pushes and pull requests targeting the `main` branch.
+`.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`.
+It restores, builds Release, runs tests, then builds both Docker images tagged
+with the commit SHA. It does not publish images or deploy to Kubernetes because
+no registry/deployment credentials are configured.
 
-The workflow performs:
+## Reset and troubleshooting
 
-1. Repository checkout.
-2. .NET SDK setup.
-3. Dependency restoration.
-4. Release configuration build.
+ServiceA transaction data and ServiceB reservations are held in process memory;
+restart both services to reset them. If ServiceA reports a gRPC failure, check
+that ServiceB is listening on 5099 and `SERVICEB_GRPC_URL` is correct. A missing
+or short `JWT_SECRET` prevents ServiceA startup. SOAP WSDL and WebSocket access
+require ServiceA to be running; WebSocket access also requires a valid JWT.
 
-Workflow file:
+## Project files and references
 
-`.github/workflows/ci.yml`
+The solution is `SCM-4293.slnx`; source is in `ServiceA`, `ServiceB`, and
+`SCM4293.Tests`; container definitions are the two service Dockerfiles and
+`docker-compose.yml`; Kubernetes definitions are in `k8s/`.
 
-## 12. Project Structure
+External dependencies are declared in the project files. Protocol definitions
+are maintained locally in `ServiceA/Protos/rental_credits.proto` and
+`ServiceB/Protos/rental_credits.proto`.
 
-```text
-SCM-4293/
-│
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-│
-├── ServiceA/
-│   ├── Clients/
-│   ├── Protos/
-│   ├── Services/
-│   ├── Soap/
-│   ├── Dockerfile
-│   └── Program.cs
-│
-├── ServiceB/
-│   ├── Protos/
-│   ├── Services/
-│   ├── Dockerfile
-│   └── Program.cs
-│
-├── k8s/
-│   ├── namespace.yaml
-│   ├── servicea-deployment.yaml
-│   ├── servicea-service.yaml
-│   ├── serviceb-deployment.yaml
-│   └── serviceb-service.yaml
-│
-├── docker-compose.yml
-├── test_websocket.py
-└── README.md
-```
-
-## 13. Testing
-
-The following integration checks have been performed:
-
-- REST rental creation, retrieval, update, and deletion.
-- gRPC availability and reservation operations.
-- SOAP availability request.
-- JWT login and protected REST endpoints.
-- WebSocket connection and rental creation notifications.
-- Docker Compose service communication.
-- Kubernetes deployment and service availability.
-- GitHub Actions build workflow.
-
-## 14. Repository
-
-GitHub Repository:
-
-https://github.com/yassinelsayedamin/SCM-4293
-
----
-
-**Project:** SCM-4293  
-**System:** Equipment Rental / Rental Credits  
-**Architecture:** Microservices
+Submission evidence checklist: [`docs/evidence/CHECKLIST.md`](docs/evidence/CHECKLIST.md).

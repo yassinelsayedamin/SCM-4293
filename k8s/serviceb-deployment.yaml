@@ -15,7 +15,17 @@ spec:
     spec:
       containers:
         - name: serviceb
-          image: scm-4293-serviceb:latest
+          image: scm-4293-serviceb:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5099
+          readinessProbe:
+            tcpSocket:
+              port: 5099
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 5099
+            initialDelaySeconds: 15
+            periodSeconds: 10

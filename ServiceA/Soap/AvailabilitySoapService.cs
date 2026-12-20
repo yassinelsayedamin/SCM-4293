@@ -1,4 +1,5 @@
 using System.ServiceModel;
+using Grpc.Core;
 using ServiceA.Clients;
 
 namespace ServiceA.Soap;
@@ -30,7 +31,20 @@ public class AvailabilitySoapService : IAvailabilitySoapService
     public async Task<AvailabilitySoapResponse> GetAvailability(
         string resourceId)
     {
-        var result = await _client.GetAvailabilityAsync(resourceId);
+        if (resourceId is not ("4293-R1" or "4293-R2" or "4293-R3"))
+        {
+            throw new FaultException("Invalid resource ID.");
+        }
+
+        ServiceB.AvailabilityResponse result;
+        try
+        {
+            result = await _client.GetAvailabilityAsync(resourceId);
+        }
+        catch (RpcException)
+        {
+            throw new FaultException("Availability service is unavailable.");
+        }
 
         return new AvailabilitySoapResponse
         {

@@ -16,10 +16,22 @@ spec:
     spec:
       containers:
         - name: servicea
-          image: scm-4293-servicea:latest
+          image: scm-4293-servicea:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
           env:
             - name: ASPNETCORE_URLS
               value: "http://+:8080"

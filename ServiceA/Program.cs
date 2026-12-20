@@ -1,6 +1,7 @@
 
 using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -12,118 +13,298 @@ using ServiceA.Services;
 using SoapCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
 
-// JWT Secret from environment variable
+const string issuer = "SCM-4293";
+const string audience = "SCM-4293-Clients";
+
 var jwtKey = Environment.GetEnvironmentVariable("JWT_SECRET")
     ?? throw new InvalidOperationException(
         "JWT_SECRET environment variable is not configured.");
 
-// JWT Configuration
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    throw new InvalidOperationException(
+        "JWT_SECRET must contain at least 32 bytes.");
+}
+
+var signingKey = new SymmetricSecurityKey(
+    Encoding.UTF8.GetBytes(jwtKey));
+
 builder.Services.AddAuthentication(
     JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = issuer,
+
+                ValidateAudience = true,
+                ValidAudience = audience,
+
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.Zero,
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = signingKey
+            };
+
+        options.Events = new JwtBearerEvents
         {
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtKey))
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(token) &&
+                    context.Request.Path == "/ws")
+                {
+                    context.Token = token;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireRole("Admin");
+    });
+});
 
-// Register services
 builder.Services.AddSingleton<RentalCreditsClient>();
 builder.Services.AddSingleton<NotificationService>();
+
 builder.Services.AddSoapCore();
-builder.Services.AddSingleton<IAvailabilitySoapService, AvailabilitySoapService>();
+
+builder.Services.AddSingleton<
+    IAvailabilitySoapService,
+    AvailabilitySoapService>();
+
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// OpenAPI
+app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
 app.UseAuthentication();
 app.UseAuthorization();
 
-// WebSocket configuration
 app.UseWebSockets();
 
+// WebSocket endpoint: /ws?access_token=JWT
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path == "/ws")
+    if (context.Request.Path != "/ws")
     {
-        if (!context.WebSockets.IsWebSocketRequest)
-        {
-            context.Response.StatusCode = 400;
-            return;
-        }
-
-        var notifications = context.RequestServices
-            .GetRequiredService<NotificationService>();
-
-        using var socket =
-            await context.WebSockets.AcceptWebSocketAsync();
-
-        var id = Guid.NewGuid();
-        notifications.AddClient(id, socket);
-
-        var buffer = new byte[1024];
-
-        try
-        {
-            while (socket.State ==
-                   System.Net.WebSockets.WebSocketState.Open)
-            {
-                var result = await socket.ReceiveAsync(
-                    new ArraySegment<byte>(buffer),
-                    context.RequestAborted);
-
-                if (result.MessageType ==
-                    System.Net.WebSockets.WebSocketMessageType.Close)
-                    break;
-            }
-        }
-        finally
-        {
-            notifications.RemoveClient(id);
-
-            if (socket.State ==
-                System.Net.WebSockets.WebSocketState.CloseReceived)
-            {
-                await socket.CloseAsync(
-                    System.Net.WebSockets.WebSocketCloseStatus.NormalClosure,
-                    "Connection closed",
-                    CancellationToken.None);
-            }
-        }
-
+        await next();
         return;
     }
 
-    await next();
+    if (context.User.Identity?.IsAuthenticated != true)
+    {
+        context.Response.StatusCode = 401;
+        return;
+    }
+
+    if (!context.WebSockets.IsWebSocketRequest)
+    {
+        context.Response.StatusCode = 400;
+        return;
+    }
+
+    using var socket =
+        await context.WebSockets.AcceptWebSocketAsync();
+
+    var notifications = context.RequestServices
+        .GetRequiredService<NotificationService>();
+
+    var client = context.RequestServices
+        .GetRequiredService<RentalCreditsClient>();
+
+    var clientId = Guid.NewGuid();
+    var subscribed = false;
+
+    try
+    {
+        while (socket.State == WebSocketState.Open)
+        {
+            using var messageStream = new MemoryStream();
+
+            var buffer = new byte[4096];
+            WebSocketReceiveResult result;
+
+            do
+            {
+                result = await socket.ReceiveAsync(
+                    new ArraySegment<byte>(buffer),
+                    context.RequestAborted);
+
+                if (result.MessageType == WebSocketMessageType.Close)
+                    break;
+
+                if (result.MessageType != WebSocketMessageType.Text)
+                {
+                    await SendSocketMessage(socket, new
+                    {
+                        type = "error",
+                        message = "Only text JSON messages are supported."
+                    });
+
+                    break;
+                }
+
+                messageStream.Write(buffer, 0, result.Count);
+
+            } while (!result.EndOfMessage);
+
+            if (result.MessageType == WebSocketMessageType.Close)
+                break;
+
+            try
+            {
+                using var document =
+                    JsonDocument.Parse(messageStream.ToArray());
+
+                var root = document.RootElement;
+
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    await SendSocketMessage(socket, new
+                    {
+                        type = "error",
+                        message = "JSON message must be an object."
+                    });
+
+                    continue;
+                }
+
+                var action = root.TryGetProperty(
+                    "action", out var actionElement) &&
+                    actionElement.ValueKind == JsonValueKind.String
+                        ? actionElement.GetString()
+                        : null;
+
+                var resourceId = root.TryGetProperty(
+                    "resourceId", out var resourceElement) &&
+                    resourceElement.ValueKind == JsonValueKind.String
+                        ? resourceElement.GetString()
+                        : null;
+
+                if (action != "subscribe" ||
+                    string.IsNullOrWhiteSpace(resourceId))
+                {
+                    await SendSocketMessage(socket, new
+                    {
+                        type = "error",
+                        message = "Send action=subscribe and a resourceId."
+                    });
+
+                    continue;
+                }
+
+                var validResources = new[]
+                {
+                    "4293-R1",
+                    "4293-R2",
+                    "4293-R3"
+                };
+
+                if (!validResources.Contains(resourceId))
+                {
+                    await SendSocketMessage(socket, new
+                    {
+                        type = "error",
+                        message = "Invalid resource ID."
+                    });
+
+                    continue;
+                }
+
+                // Confirm ServiceB is reachable.
+                await client.GetAvailabilityAsync(resourceId);
+
+                // Register or update this client's resource subscription.
+                notifications.AddClient(
+                    clientId,
+                    socket,
+                    resourceId);
+
+                subscribed = true;
+
+                await SendSocketMessage(socket, new
+                {
+                    type = "subscribed",
+                    resourceId = resourceId,
+                    message = "Subscription successful."
+                });
+            }
+            catch (Grpc.Core.RpcException)
+            {
+                await SendSocketMessage(socket, new
+                {
+                    type = "error",
+                    message = "Resource service is unavailable."
+                });
+            }
+            catch (JsonException)
+            {
+                await SendSocketMessage(socket, new
+                {
+                    type = "error",
+                    message = "Invalid JSON message."
+                });
+            }
+        }
+    }
+    finally
+    {
+        if (subscribed)
+            notifications.RemoveClient(clientId);
+
+        if (socket.State == WebSocketState.CloseReceived)
+        {
+            await socket.CloseAsync(
+                WebSocketCloseStatus.NormalClosure,
+                "Connection closed",
+                CancellationToken.None);
+        }
+    }
 });
 
-// In-memory transactions
 var transactions =
     new ConcurrentDictionary<string, RentalTransaction>();
 
-// JWT Login endpoint
+// Login
 app.MapPost("/api/auth/login", (LoginRequest request) =>
 {
-    // Demo credentials for assignment testing
-    if (request.Username != "admin" ||
-        request.Password != "admin123")
+    string role;
+
+    if (request.Username == "admin" &&
+        request.Password == "admin123")
+    {
+        role = "Admin";
+    }
+    else if (request.Username == "user" &&
+             request.Password == "user123")
+    {
+        role = "User";
+    }
+    else
     {
         return Results.Unauthorized();
     }
@@ -131,35 +312,37 @@ app.MapPost("/api/auth/login", (LoginRequest request) =>
     var claims = new[]
     {
         new Claim(ClaimTypes.Name, request.Username),
-        new Claim(ClaimTypes.Role, "Admin")
+        new Claim(ClaimTypes.Role, role)
     };
 
-    var key = new SymmetricSecurityKey(
-        Encoding.UTF8.GetBytes(jwtKey));
-
     var credentials = new SigningCredentials(
-        key,
+        signingKey,
         SecurityAlgorithms.HmacSha256);
 
     var token = new JwtSecurityToken(
+        issuer: issuer,
+        audience: audience,
         claims: claims,
         expires: DateTime.UtcNow.AddHours(2),
         signingCredentials: credentials);
 
     return Results.Ok(new
     {
-        token = new JwtSecurityTokenHandler().WriteToken(token)
+        token = new JwtSecurityTokenHandler()
+            .WriteToken(token)
     });
 });
 
-// Test gRPC connection
+// Test availability
 app.MapGet("/test-availability/{resourceId}", async (
     string resourceId,
     RentalCreditsClient client) =>
 {
     try
     {
-        var result = await client.GetAvailabilityAsync(resourceId);
+        var result =
+            await client.GetAvailabilityAsync(resourceId);
+
         return Results.Ok(result);
     }
     catch (Grpc.Core.RpcException ex)
@@ -168,9 +351,9 @@ app.MapGet("/test-availability/{resourceId}", async (
             detail: ex.Status.Detail,
             statusCode: 503);
     }
-});
+}).RequireAuthorization();
 
-// REST: Create rental
+// Create rental
 app.MapPost("/api/rentals", async (
     CreateRentalRequest request,
     RentalCreditsClient client,
@@ -179,24 +362,20 @@ app.MapPost("/api/rentals", async (
     if (string.IsNullOrWhiteSpace(request.ResourceId))
         return Results.BadRequest("Resource ID is required.");
 
-    if (!RentalRules.IsValidQuantity(request.Quantity))
-        return Results.BadRequest(
-            "Quantity must be greater than zero.");
-
-    if (!RentalRules.IsValidDays(request.Days))
+    if (request.Days < 1 || request.Days > 4)
         return Results.BadRequest(
             "Rental days must be between 1 and 4.");
 
-    int credits = RentalRules.CalculateCredits(
-        request.Quantity,
-        request.Days);
+    if (request.Quantity <= 0 || request.Quantity > int.MaxValue / request.Days)
+        return Results.BadRequest("Quantity must be positive and within supported range.");
 
-    string transactionId = Guid.NewGuid().ToString();
+    int credits = request.Quantity * request.Days;
+    string id = Guid.NewGuid().ToString();
 
     try
     {
         var result = await client.ReserveCreditsAsync(
-            transactionId,
+            id,
             request.ResourceId,
             credits);
 
@@ -204,23 +383,26 @@ app.MapPost("/api/rentals", async (
             return Results.Conflict(new { result.Message });
 
         var transaction = new RentalTransaction(
-            transactionId,
+            id,
             request.ResourceId,
             request.Quantity,
             request.Days,
             credits);
 
-        transactions[transactionId] = transaction;
+        transactions[id] = transaction;
 
         await notifications.BroadcastAsync(
+            request.ResourceId,
             JsonSerializer.Serialize(new
             {
-                Event = "RentalCreated",
-                Transaction = transaction
+                transactionId = id,
+                resourceId = request.ResourceId,
+                eventType = "RentalCreated",
+                remainingCapacity = result.RemainingCapacity
             }));
 
         return Results.Created(
-            $"/api/rentals/{transactionId}",
+            $"/api/rentals/{id}",
             transaction);
     }
     catch (Grpc.Core.RpcException ex)
@@ -232,14 +414,12 @@ app.MapPost("/api/rentals", async (
 })
 .RequireAuthorization();
 
-// REST: Get all rentals
+// Get all rentals
 app.MapGet("/api/rentals", () =>
-{
-    return Results.Ok(transactions.Values);
-})
-.RequireAuthorization();
+    Results.Ok(transactions.Values))
+    .RequireAuthorization();
 
-// REST: Get rental by ID
+// Get rental by ID
 app.MapGet("/api/rentals/{id}", (string id) =>
 {
     if (!transactions.TryGetValue(id, out var transaction))
@@ -249,7 +429,7 @@ app.MapGet("/api/rentals/{id}", (string id) =>
 })
 .RequireAuthorization();
 
-// REST: Update rental
+// Update rental - Admin only
 app.MapPut("/api/rentals/{id}", async (
     string id,
     CreateRentalRequest request,
@@ -259,15 +439,14 @@ app.MapPut("/api/rentals/{id}", async (
     if (!transactions.TryGetValue(id, out var oldTransaction))
         return Results.NotFound();
 
-    if (!RentalRules.IsValidQuantity(request.Quantity) ||
-        !RentalRules.IsValidDays(request.Days))
+    if (request.Days < 1 || request.Days > 4 ||
+        request.Quantity <= 0 ||
+        request.Quantity > int.MaxValue / request.Days)
     {
         return Results.BadRequest("Invalid rental data.");
     }
 
-    int newCredits = RentalRules.CalculateCredits(
-        request.Quantity,
-        request.Days);
+    int newCredits = request.Quantity * request.Days;
 
     try
     {
@@ -289,10 +468,13 @@ app.MapPut("/api/rentals/{id}", async (
         transactions[id] = updated;
 
         await notifications.BroadcastAsync(
+            oldTransaction.ResourceId,
             JsonSerializer.Serialize(new
             {
-                Event = "RentalUpdated",
-                Transaction = updated
+                transactionId = id,
+                resourceId = oldTransaction.ResourceId,
+                eventType = "RentalUpdated",
+                remainingCapacity = result.RemainingCapacity
             }));
 
         return Results.Ok(updated);
@@ -304,9 +486,9 @@ app.MapPut("/api/rentals/{id}", async (
             statusCode: 503);
     }
 })
-.RequireAuthorization();
+.RequireAuthorization("AdminOnly");
 
-// REST: Delete rental
+// Delete rental - Admin only
 app.MapDelete("/api/rentals/{id}", async (
     string id,
     RentalCreditsClient client,
@@ -325,10 +507,13 @@ app.MapDelete("/api/rentals/{id}", async (
         transactions.TryRemove(id, out _);
 
         await notifications.BroadcastAsync(
+            transaction.ResourceId,
             JsonSerializer.Serialize(new
             {
-                Event = "RentalDeleted",
-                TransactionId = id
+                transactionId = id,
+                resourceId = transaction.ResourceId,
+                eventType = "RentalDeleted",
+                remainingCapacity = result.RemainingCapacity
             }));
 
         return Results.Ok(new
@@ -343,7 +528,7 @@ app.MapDelete("/api/rentals/{id}", async (
             statusCode: 503);
     }
 })
-.RequireAuthorization();
+.RequireAuthorization("AdminOnly");
 
 // SOAP endpoint
 ((Microsoft.AspNetCore.Builder.IApplicationBuilder)app)
@@ -354,7 +539,20 @@ app.MapDelete("/api/rentals/{id}", async (
 
 app.Run();
 
-// Models
+static async Task SendSocketMessage(
+    WebSocket socket,
+    object message)
+{
+    var json = JsonSerializer.Serialize(message);
+    var bytes = Encoding.UTF8.GetBytes(json);
+
+    await socket.SendAsync(
+        new ArraySegment<byte>(bytes),
+        WebSocketMessageType.Text,
+        true,
+        CancellationToken.None);
+}
+
 record LoginRequest(string Username, string Password);
 
 record CreateRentalRequest(

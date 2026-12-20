@@ -1,6 +1,7 @@
 
 services:
   serviceb:
+    image: scm-4293-serviceb:1.0.0
     build:
       context: ./ServiceB
       dockerfile: Dockerfile
@@ -11,6 +12,7 @@ services:
       ASPNETCORE_URLS: http://+:5099
 
   servicea:
+    image: scm-4293-servicea:1.0.0
     build:
       context: ./ServiceA
       dockerfile: Dockerfile
@@ -20,6 +22,6 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:8080
       SERVICEB_GRPC_URL: http://serviceb:5099
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment or .env file}
     depends_on:
       - serviceb

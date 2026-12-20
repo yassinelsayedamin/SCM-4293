@@ -5,31 +5,17 @@ namespace ServiceB.Services;
 
 public class RentalCreditsService : RentalCredits.RentalCreditsBase
 {
-    private static readonly object LockObject = new();
+    private readonly RentalCreditsState _state;
 
-    // Initial capacity for each resource
-    private static readonly Dictionary<string, int> InitialCapacity = new()
-    {
-        ["4293-R1"] = 4313,
-        ["4293-R2"] = 4318,
-        ["4293-R3"] = 4323
-    };
-
-    // Current remaining capacity
-    private static readonly Dictionary<string, int> RemainingCapacity =
-        new(InitialCapacity);
-
-    // Active reservations: Transaction ID -> Resource ID and Credits
-    private static readonly Dictionary<string, (string ResourceId, int Credits)>
-        Reservations = new();
+    public RentalCreditsService(RentalCreditsState state) => _state = state;
 
     public override Task<AvailabilityResponse> GetAvailability(
         AvailabilityRequest request,
         ServerCallContext context)
     {
-        lock (LockObject)
+        lock (_state.LockObject)
         {
-            if (!InitialCapacity.ContainsKey(request.ResourceId))
+            if (!_state.InitialCapacity.ContainsKey(request.ResourceId))
             {
                 throw new RpcException(new Status(
                     StatusCode.NotFound,
@@ -39,8 +25,8 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
             return Task.FromResult(new AvailabilityResponse
             {
                 ResourceId = request.ResourceId,
-                TotalCapacity = InitialCapacity[request.ResourceId],
-                RemainingCapacity = RemainingCapacity[request.ResourceId]
+                TotalCapacity = _state.InitialCapacity[request.ResourceId],
+                RemainingCapacity = _state.RemainingCapacity[request.ResourceId]
             });
         }
     }
@@ -49,29 +35,29 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
         ReservationRequest request,
         ServerCallContext context)
     {
-        lock (LockObject)
+        lock (_state.LockObject)
         {
             if (string.IsNullOrWhiteSpace(request.TransactionId) ||
-                !InitialCapacity.ContainsKey(request.ResourceId) ||
+                !_state.InitialCapacity.ContainsKey(request.ResourceId) ||
                 request.Credits <= 0 ||
-                Reservations.ContainsKey(request.TransactionId))
+                _state.Reservations.ContainsKey(request.TransactionId))
             {
                 return Task.FromResult(Failure("Invalid or duplicate reservation."));
             }
 
-            if (RemainingCapacity[request.ResourceId] < request.Credits)
+            if (_state.RemainingCapacity[request.ResourceId] < request.Credits)
             {
                 return Task.FromResult(Failure("Insufficient capacity."));
             }
 
-            RemainingCapacity[request.ResourceId] -= request.Credits;
+            _state.RemainingCapacity[request.ResourceId] -= request.Credits;
 
-            Reservations[request.TransactionId] =
+            _state.Reservations[request.TransactionId] =
                 (request.ResourceId, request.Credits);
 
             return Task.FromResult(Success(
                 "Credits reserved successfully.",
-                RemainingCapacity[request.ResourceId]));
+                _state.RemainingCapacity[request.ResourceId]));
         }
     }
 
@@ -79,15 +65,15 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
         ReservationRequest request,
         ServerCallContext context)
     {
-        lock (LockObject)
+        lock (_state.LockObject)
         {
-            if (!Reservations.TryGetValue(
+            if (!_state.Reservations.TryGetValue(
                 request.TransactionId, out var oldReservation))
             {
                 return Task.FromResult(Failure("Reservation not found."));
             }
 
-            if (!InitialCapacity.ContainsKey(request.ResourceId) ||
+            if (!_state.InitialCapacity.ContainsKey(request.ResourceId) ||
                 request.Credits <= 0 ||
                 oldReservation.ResourceId != request.ResourceId)
             {
@@ -97,19 +83,19 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
             int difference = request.Credits - oldReservation.Credits;
 
             if (difference > 0 &&
-                RemainingCapacity[request.ResourceId] < difference)
+                _state.RemainingCapacity[request.ResourceId] < difference)
             {
                 return Task.FromResult(Failure("Insufficient capacity."));
             }
 
-            RemainingCapacity[request.ResourceId] -= difference;
+            _state.RemainingCapacity[request.ResourceId] -= difference;
 
-            Reservations[request.TransactionId] =
+            _state.Reservations[request.TransactionId] =
                 (request.ResourceId, request.Credits);
 
             return Task.FromResult(Success(
                 "Reservation adjusted successfully.",
-                RemainingCapacity[request.ResourceId]));
+                _state.RemainingCapacity[request.ResourceId]));
         }
     }
 
@@ -117,21 +103,21 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
         ReleaseRequest request,
         ServerCallContext context)
     {
-        lock (LockObject)
+        lock (_state.LockObject)
         {
-            if (!Reservations.TryGetValue(
+            if (!_state.Reservations.TryGetValue(
                 request.TransactionId, out var reservation))
             {
                 return Task.FromResult(Failure(
                     "Reservation not found or already released."));
             }
 
-            RemainingCapacity[reservation.ResourceId] += reservation.Credits;
-            Reservations.Remove(request.TransactionId);
+            _state.RemainingCapacity[reservation.ResourceId] += reservation.Credits;
+            _state.Reservations.Remove(request.TransactionId);
 
             return Task.FromResult(Success(
                 "Credits released successfully.",
-                RemainingCapacity[reservation.ResourceId]));
+                _state.RemainingCapacity[reservation.ResourceId]));
         }
     }
 
@@ -154,4 +140,21 @@ public class RentalCreditsService : RentalCredits.RentalCreditsBase
             RemainingCapacity = remainingCapacity
         };
     }
+}
+
+public sealed class RentalCreditsState
+{
+    public object LockObject { get; } = new();
+
+    public Dictionary<string, int> InitialCapacity { get; } = new()
+    {
+        ["4293-R1"] = 4313,
+        ["4293-R2"] = 4318,
+        ["4293-R3"] = 4323
+    };
+
+    public Dictionary<string, int> RemainingCapacity { get; }
+    public Dictionary<string, (string ResourceId, int Credits)> Reservations { get; } = new();
+
+    public RentalCreditsState() => RemainingCapacity = new(InitialCapacity);
 }

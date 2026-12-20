@@ -1,0 +1,15 @@
+{
+  "assignmentNumber": 4293,
+  "project": "Equipment Rental / Rental Credits",
+  "namespace": "scm-4293",
+  "initialCapacity": {
+    "4293-R1": 4313,
+    "4293-R2": 4318,
+    "4293-R3": 4323
+  },
+  "businessRule": {
+    "creditsFormula": "quantity * days",
+    "minimumDays": 1,
+    "maximumDays": 4
+  }
+}

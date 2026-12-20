@@ -30,3 +30,9 @@ jobs:
 
       - name: Run automated tests
         run: dotnet test SCM-4293.slnx --configuration Release --no-build --no-restore
+
+      - name: Build ServiceA image
+        run: docker build --tag scm-4293-servicea:${{ github.sha }} ./ServiceA
+
+      - name: Build ServiceB image
+        run: docker build --tag scm-4293-serviceb:${{ github.sha }} ./ServiceB
