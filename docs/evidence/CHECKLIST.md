@@ -8,6 +8,16 @@ The Compose and Kubernetes success logs are from image version `1.0.0`. The
 security update targets `1.0.1`; Docker Desktop stopped during that build, so
 rebuild/redeploy and recapture those checks after Docker Desktop is available.
 
+On 2026-12-20, the final verification was repeated against commit `c493898`.
+The Release build succeeded with 0 warnings and 0 errors; all 27 tests passed.
+The genuine 1.0.1 Compose build attempt is recorded in
+`docker-build-1.0.1-verification.log` and failed because the Docker Desktop
+engine named pipe was unavailable. Kubernetes resource inspection is recorded
+in `kubernetes-1.0.1-verification.log` and failed because the existing
+`docker-desktop` API at `127.0.0.1:2883` refused connections. Therefore no
+1.0.1 container or Kubernetes health/endpoint checks were possible in this
+session.
+
 1. Release build and test output showing zero build errors and test totals.
 2. REST login and rental create/read/update/delete, with tokens and passwords
    hidden from the screenshot.

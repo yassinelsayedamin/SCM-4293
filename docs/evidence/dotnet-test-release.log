@@ -7,3 +7,4 @@ Test run for C:\Users\HP\source\repos\SCM-4293\SCM4293.Tests\bin\Release\net11.0
 A total of 1 test files matched the specified pattern.
 
 Passed!  - Failed:     0, Passed:    27, Skipped:     0, Total:    27, Duration: 6 s - SCM4293.Tests.dll (net11.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
