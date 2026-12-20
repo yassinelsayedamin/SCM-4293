@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  ServiceB -> C:\Users\HP\source\repos\SCM-4293\ServiceB\bin\Release\net11.0\ServiceB.dll
+  ServiceA -> C:\Users\HP\source\repos\SCM-4293\ServiceA\bin\Release\net11.0\ServiceA.dll
+  SCM4293.Tests -> C:\Users\HP\source\repos\SCM-4293\SCM4293.Tests\bin\Release\net11.0\SCM4293.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:10.35
