@@ -23,7 +23,8 @@ public class NotificationService
 
     public void AddClient(Guid id, WebSocket socket, string resourceId)
     {
-        _clients[id] = new Client(socket, resourceId);
+        var client = _clients.GetOrAdd(id, _ => new Client(socket, resourceId));
+        client.ResourceId = resourceId;
     }
 
     public void RemoveClient(Guid id)
@@ -33,8 +34,6 @@ public class NotificationService
 
     public async Task BroadcastAsync(string resourceId, string message)
     {
-        var bytes = Encoding.UTF8.GetBytes(message);
-
         foreach (var item in _clients)
         {
             var client = item.Value;
@@ -42,33 +41,40 @@ public class NotificationService
             if (client.ResourceId != resourceId)
                 continue;
 
-            if (client.Socket.State != WebSocketState.Open)
-            {
-                RemoveClient(item.Key);
-                continue;
-            }
+            await SendAsync(item.Key, message);
+        }
+    }
 
-            await client.Lock.WaitAsync();
+    public async Task SendAsync(Guid id, string message)
+    {
+        if (!_clients.TryGetValue(id, out var client))
+            return;
 
-            try
+        var bytes = Encoding.UTF8.GetBytes(message);
+        await client.Lock.WaitAsync();
+
+        try
+        {
+            if (client.Socket.State == WebSocketState.Open)
             {
-                if (client.Socket.State == WebSocketState.Open)
-                {
-                    await client.Socket.SendAsync(
-                        new ArraySegment<byte>(bytes),
-                        WebSocketMessageType.Text,
-                        true,
-                        CancellationToken.None);
-                }
+                await client.Socket.SendAsync(
+                    new ArraySegment<byte>(bytes),
+                    WebSocketMessageType.Text,
+                    true,
+                    CancellationToken.None);
             }
-            catch
+            else
             {
-                RemoveClient(item.Key);
+                RemoveClient(id);
             }
-            finally
-            {
-                client.Lock.Release();
-            }
+        }
+        catch
+        {
+            RemoveClient(id);
+        }
+        finally
+        {
+            client.Lock.Release();
         }
     }
 }

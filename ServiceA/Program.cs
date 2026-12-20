@@ -137,7 +137,7 @@ app.Use(async (context, next) =>
         .GetRequiredService<RentalCreditsClient>();
 
     var clientId = Guid.NewGuid();
-    var subscribed = false;
+    notifications.AddClient(clientId, socket, "");
 
     try
     {
@@ -159,11 +159,11 @@ app.Use(async (context, next) =>
 
                 if (result.MessageType != WebSocketMessageType.Text)
                 {
-                    await SendSocketMessage(socket, new
+                    await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                     {
                         type = "error",
                         message = "Only text JSON messages are supported."
-                    });
+                    }));
 
                     break;
                 }
@@ -184,11 +184,11 @@ app.Use(async (context, next) =>
 
                 if (root.ValueKind != JsonValueKind.Object)
                 {
-                    await SendSocketMessage(socket, new
+                    await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                     {
                         type = "error",
                         message = "JSON message must be an object."
-                    });
+                    }));
 
                     continue;
                 }
@@ -208,11 +208,11 @@ app.Use(async (context, next) =>
                 if (action != "subscribe" ||
                     string.IsNullOrWhiteSpace(resourceId))
                 {
-                    await SendSocketMessage(socket, new
+                    await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                     {
                         type = "error",
                         message = "Send action=subscribe and a resourceId."
-                    });
+                    }));
 
                     continue;
                 }
@@ -226,11 +226,11 @@ app.Use(async (context, next) =>
 
                 if (!validResources.Contains(resourceId))
                 {
-                    await SendSocketMessage(socket, new
+                    await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                     {
                         type = "error",
                         message = "Invalid resource ID."
-                    });
+                    }));
 
                     continue;
                 }
@@ -244,37 +244,34 @@ app.Use(async (context, next) =>
                     socket,
                     resourceId);
 
-                subscribed = true;
-
-                await SendSocketMessage(socket, new
+                await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                 {
                     type = "subscribed",
                     resourceId = resourceId,
                     message = "Subscription successful."
-                });
+                }));
             }
             catch (Grpc.Core.RpcException)
             {
-                await SendSocketMessage(socket, new
+                await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                 {
                     type = "error",
                     message = "Resource service is unavailable."
-                });
+                }));
             }
             catch (JsonException)
             {
-                await SendSocketMessage(socket, new
+                await notifications.SendAsync(clientId, JsonSerializer.Serialize(new
                 {
                     type = "error",
                     message = "Invalid JSON message."
-                });
+                }));
             }
         }
     }
     finally
     {
-        if (subscribed)
-            notifications.RemoveClient(clientId);
+        notifications.RemoveClient(clientId);
 
         if (socket.State == WebSocketState.CloseReceived)
         {
@@ -538,20 +535,6 @@ app.MapDelete("/api/rentals/{id}", async (
         SoapSerializer.XmlSerializer);
 
 app.Run();
-
-static async Task SendSocketMessage(
-    WebSocket socket,
-    object message)
-{
-    var json = JsonSerializer.Serialize(message);
-    var bytes = Encoding.UTF8.GetBytes(json);
-
-    await socket.SendAsync(
-        new ArraySegment<byte>(bytes),
-        WebSocketMessageType.Text,
-        true,
-        CancellationToken.None);
-}
 
 record LoginRequest(string Username, string Password);
 
