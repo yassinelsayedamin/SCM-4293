@@ -8,9 +8,12 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using ServiceA.Clients;
 using ServiceA.Soap;
 using ServiceA.Services;
+using ServiceA.Swagger;
+using ServiceB;
 using SoapCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -100,10 +103,36 @@ builder.Services.AddSingleton<
     AvailabilitySoapService>();
 
 builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "SCM-4293 Equipment Rental API",
+        Version = "v1",
+        Description = "REST API for rental credits and equipment availability."
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Description = "Paste the JWT access token returned by POST /api/auth/login. Swagger UI adds the Bearer prefix automatically.",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header
+    });
+
+    options.OperationFilter<AuthorizeOperationFilter>();
+});
 
 var app = builder.Build();
 
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+app.MapGet("/health", () => Results.Ok(new HealthResponse("Healthy")))
+    .WithTags("System")
+    .WithSummary("Check ServiceA health")
+    .WithDescription("Returns the current health status of ServiceA.")
+    .Produces<HealthResponse>(StatusCodes.Status200OK);
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -111,6 +140,12 @@ app.UseStaticFiles();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "SCM-4293 API v1");
+        options.RoutePrefix = "swagger";
+    });
 }
 
 app.UseAuthentication();
@@ -340,7 +375,14 @@ app.MapPost("/api/auth/login", (LoginRequest request) =>
         token = new JwtSecurityTokenHandler()
             .WriteToken(token)
     });
-});
+})
+    .WithTags("Authentication")
+    .WithSummary("Log in and obtain a JWT access token")
+    .WithDescription("Validates the supplied credentials and returns a signed JWT. Demo credentials are available only when running in Development.")
+    .Accepts<LoginRequest>("application/json")
+    .Produces<LoginResponse>(StatusCodes.Status200OK)
+    .ProducesProblem(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized);
 
 // Test availability
 app.MapGet("/test-availability/{resourceId}", async (
@@ -360,7 +402,14 @@ app.MapGet("/test-availability/{resourceId}", async (
             detail: ex.Status.Detail,
             statusCode: 503);
     }
-}).RequireAuthorization();
+})
+    .WithTags("Availability")
+    .WithSummary("Get resource availability through ServiceB")
+    .WithDescription("Returns total and remaining rental credits for a resource.")
+    .Produces<AvailabilityResponse>(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+    .RequireAuthorization();
 
 // Create rental
 app.MapPost("/api/rentals", async (
@@ -421,11 +470,24 @@ app.MapPost("/api/rentals", async (
             statusCode: 503);
     }
 })
-.RequireAuthorization();
+    .WithTags("Rentals")
+    .WithSummary("Create a rental reservation")
+    .WithDescription("Credits are quantity multiplied by days. Quantity must be positive and rental duration must be 1–4 days.")
+    .Accepts<CreateRentalRequest>("application/json")
+    .Produces<RentalTransaction>(StatusCodes.Status201Created)
+    .Produces<string>(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status409Conflict)
+    .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+    .RequireAuthorization();
 
 // Get all rentals
 app.MapGet("/api/rentals", () =>
     Results.Ok(transactions.Values))
+    .WithTags("Rentals")
+    .WithSummary("List rentals")
+    .Produces<IEnumerable<RentalTransaction>>(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status401Unauthorized)
     .RequireAuthorization();
 
 // Get rental by ID
@@ -436,7 +498,12 @@ app.MapGet("/api/rentals/{id}", (string id) =>
 
     return Results.Ok(transaction);
 })
-.RequireAuthorization();
+    .WithTags("Rentals")
+    .WithSummary("Get a rental by transaction ID")
+    .Produces<RentalTransaction>(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status404NotFound)
+    .RequireAuthorization();
 
 // Update rental - Admin only
 app.MapPut("/api/rentals/{id}", async (
@@ -495,7 +562,18 @@ app.MapPut("/api/rentals/{id}", async (
             statusCode: 503);
     }
 })
-.RequireAuthorization("AdminOnly");
+    .WithTags("Rentals")
+    .WithSummary("Adjust a rental reservation (Admin only)")
+    .WithDescription("Updates the reserved credits while preserving ServiceB capacity rules. Requires the Admin role.")
+    .Accepts<CreateRentalRequest>("application/json")
+    .Produces<RentalTransaction>(StatusCodes.Status200OK)
+    .Produces<string>(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict)
+    .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+    .RequireAuthorization("AdminOnly");
 
 // Delete rental - Admin only
 app.MapDelete("/api/rentals/{id}", async (
@@ -537,7 +615,16 @@ app.MapDelete("/api/rentals/{id}", async (
             statusCode: 503);
     }
 })
-.RequireAuthorization("AdminOnly");
+    .WithTags("Rentals")
+    .WithSummary("Release a rental reservation (Admin only)")
+    .WithDescription("Releases the reservation and deletes the rental. Requires the Admin role.")
+    .Produces(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict)
+    .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+    .RequireAuthorization("AdminOnly");
 
 // SOAP endpoint
 ((Microsoft.AspNetCore.Builder.IApplicationBuilder)app)
@@ -567,6 +654,10 @@ static bool MatchesCredentials(
 }
 
 record LoginRequest(string Username, string Password);
+
+record LoginResponse(string Token);
+
+record HealthResponse(string Status);
 
 record CreateRentalRequest(
     string ResourceId,

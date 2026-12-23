@@ -209,6 +209,62 @@ public sealed class LiveServicesFixture : IAsyncLifetime
 public class ServiceIntegrationTests(LiveServicesFixture services)
 {
     [Fact]
+    public async Task SwaggerUi_DocumentsRestOperationsAndBearerAuthorization()
+    {
+        using var client = CreateClient();
+
+        var ui = await client.GetAsync(services.BaseUrl + "/swagger");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
+        Assert.Contains("swagger-ui", await ui.Content.ReadAsStringAsync());
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync(
+            services.BaseUrl + "/swagger/v1/swagger.json"));
+        var root = document.RootElement;
+        var paths = root.GetProperty("paths");
+        Assert.Contains("post", paths.GetProperty("/api/auth/login").EnumerateObject()
+            .Select(operation => operation.Name));
+        Assert.Contains("get", paths.GetProperty("/test-availability/{resourceId}")
+            .EnumerateObject().Select(operation => operation.Name));
+        Assert.Contains("post", paths.GetProperty("/api/rentals").EnumerateObject()
+            .Select(operation => operation.Name));
+        Assert.Contains("get", paths.GetProperty("/api/rentals").EnumerateObject()
+            .Select(operation => operation.Name));
+
+        var byId = paths.GetProperty("/api/rentals/{id}");
+        Assert.Contains("get", byId.EnumerateObject().Select(operation => operation.Name));
+        Assert.Contains("put", byId.EnumerateObject().Select(operation => operation.Name));
+        Assert.Contains("delete", byId.EnumerateObject().Select(operation => operation.Name));
+        Assert.Contains("get", paths.GetProperty("/health").EnumerateObject()
+            .Select(operation => operation.Name));
+
+        var bearer = root.GetProperty("components").GetProperty("securitySchemes")
+            .GetProperty("Bearer");
+        Assert.Equal("http", bearer.GetProperty("type").GetString());
+        Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
+        Assert.Equal("JWT", bearer.GetProperty("bearerFormat").GetString());
+        Assert.Equal("#/components/schemas/LoginRequest", paths
+            .GetProperty("/api/auth/login").GetProperty("post")
+            .GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema")
+            .GetProperty("$ref").GetString());
+        Assert.Equal("#/components/schemas/LoginResponse", paths
+            .GetProperty("/api/auth/login").GetProperty("post")
+            .GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema")
+            .GetProperty("$ref").GetString());
+        Assert.False(paths.GetProperty("/api/auth/login").GetProperty("post")
+            .TryGetProperty("security", out _));
+        Assert.True(byId.GetProperty("put").TryGetProperty("security", out _));
+        Assert.True(byId.GetProperty("delete").TryGetProperty("security", out _));
+        Assert.Contains("403", byId.GetProperty("put").GetProperty("responses")
+            .EnumerateObject().Select(response => response.Name));
+        Assert.Contains("403", byId.GetProperty("delete").GetProperty("responses")
+            .EnumerateObject().Select(response => response.Name));
+        Assert.Contains("200", paths.GetProperty("/api/auth/login").GetProperty("post")
+            .GetProperty("responses").EnumerateObject().Select(response => response.Name));
+    }
+
+    [Fact]
     public async Task RestCrud_UsesGrpcAndMaintainsRentalState()
     {
         using var client = CreateClient();

@@ -42,6 +42,7 @@ Key dependency versions are pinned in the project files:
 | --- | ---: |
 | .NET SDK / ASP.NET Core | 11.0 |
 | JWT bearer and OpenAPI packages | 11.0.1 |
+| Swashbuckle.AspNetCore (Swagger UI) | 11.0.1 |
 | gRPC ASP.NET Core | 2.64.0 |
 | gRPC .NET client | 2.85.0 |
 | Google.Protobuf | 3.37.0 |
@@ -131,7 +132,26 @@ Create body:
 ```
 
 This reserves 6 credits. OpenAPI JSON is available at `/openapi/v1.json` in
-Development.
+Development. Swagger UI is also available in Development at
+`http://localhost:5029/swagger`; it uses the same REST endpoint metadata and
+does not expose the signing key or login credentials.
+
+### Test REST endpoints with Swagger
+
+Start ServiceB and ServiceA using the local setup commands above, then open
+`http://localhost:5029/swagger`. Expand `POST /api/auth/login`, choose **Try it
+out**, and submit the Development credentials shown in the authentication
+section (or the runtime-configured credentials for your environment). Copy the
+`token` value from the 200 response. Click **Authorize**, paste only that token
+(do not add a `Bearer ` prefix), and confirm. Swagger sends it as
+`Authorization: Bearer <token>` for protected calls.
+
+Use the protected availability and rental endpoints to inspect capacity and
+create/read rentals. The User role can call authenticated read/create
+operations. `PUT /api/rentals/{id}` and `DELETE /api/rentals/{id}` require an
+Admin token; a valid User token receives HTTP 403. `GET /health` and login
+remain callable without authorization even though Swagger provides the Bearer
+Authorize control for the API.
 
 ## gRPC API
 
