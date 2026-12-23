@@ -78,13 +78,14 @@ dotnet build SCM-4293.slnx --configuration Release
 dotnet test SCM-4293.slnx --configuration Release
 ```
 
-The test project contains 27 xUnit cases covering credit calculations,
+The test project contains 28 xUnit cases covering credit calculations,
 quantity/duration validation, gRPC reservation, adjustment, insufficient
-capacity, duplicate release, REST CRUD and OpenAPI, JWT expiry and role checks,
-SOAP response mapping/faults, WebSocket authentication/subscriptions, resource
-isolation, and all three notification types. Live integration tests start the
-actual ServiceA and ServiceB processes with isolated ports and state. Compose
-and Kubernetes smoke checks are recorded in `docs/evidence/`.
+capacity, duplicate release, REST CRUD and OpenAPI, Swagger UI route/schema and
+Bearer authorization metadata, JWT expiry and role checks, SOAP response
+mapping/faults, WebSocket authentication/subscriptions, resource isolation, and
+all three notification types. Live integration tests start the actual ServiceA
+and ServiceB processes with isolated ports and state. Compose and Kubernetes
+smoke checks are recorded in `docs/evidence/`.
 
 ## Configuration and authentication
 
